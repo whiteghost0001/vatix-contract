@@ -120,6 +120,27 @@ jobs:
           echo "WASM artifact size:"
           du -h target/wasm32v1-none/release/*.wasm
 
+      # Compute SHA256 hashes for all release WASM artifacts and write them to
+      # wasm-hashes.txt. The file is uploaded as a GitHub Actions artifact so
+      # that every CI run has a tamper-evident, downloadable record of the exact
+      # binary produced. Consumers (auditors, deployers, other developers) can
+      # download this artifact and compare it against their local build via
+      # `bash scripts/verify-wasm-hash.sh` to confirm byte-for-byte identity.
+      - name: Compute and upload WASM hashes
+        run: |
+          mkdir -p wasm-release
+          for wasm in target/wasm32v1-none/release/*.wasm; do
+            sha256sum "$wasm" | tee -a wasm-release/wasm-hashes.txt
+          done
+          echo "--- WASM hashes ---"
+          cat wasm-release/wasm-hashes.txt
+      - name: Upload WASM hash artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-hashes-${{ github.sha }}
+          path: wasm-release/wasm-hashes.txt
+          if-no-files-found: error
+
       # deploy.sh is a guard script that echoes deployment intent without
       # performing a real on-chain deployment. Running it in CI verifies the
       # script is executable and reachable, and serves as a placeholder for

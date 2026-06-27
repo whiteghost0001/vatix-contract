@@ -5,6 +5,29 @@ import { useWallet } from "@/context/WalletContext";
 import { invokeContract, MARKET_CONTRACT_ID } from "@/lib/soroban";
 import { amountToScVal, addressToScVal, u32ToScVal } from "@/lib/contract-client";
 
+/** Minimum withdrawal: 0.0000001 tokens (1 stroop) */
+const MIN_AMOUNT = 0.0000001;
+/** Maximum withdrawal: i128::MAX / 2 in token units (10^7 stroops each) */
+const MAX_AMOUNT = 9_223_372_036_854.775;
+
+function validateWithdrawInputs(amount: string, marketId: string): string | null {
+  const parsedMarketId = parseInt(marketId, 10);
+  if (!marketId || isNaN(parsedMarketId) || parsedMarketId <= 0) {
+    return "Market ID must be a positive integer.";
+  }
+  const parsedAmount = parseFloat(amount);
+  if (!amount || isNaN(parsedAmount)) {
+    return "Enter a valid amount.";
+  }
+  if (parsedAmount < MIN_AMOUNT) {
+    return `Amount must be at least ${MIN_AMOUNT} (1 stroop).`;
+  }
+  if (parsedAmount > MAX_AMOUNT) {
+    return `Amount must not exceed ${MAX_AMOUNT.toLocaleString()}.`;
+  }
+  return null;
+}
+
 export function WithdrawForm() {
   const { address } = useWallet();
   const [amount, setAmount] = useState("");
@@ -22,6 +45,12 @@ export function WithdrawForm() {
 
     if (!MARKET_CONTRACT_ID) {
       setError("Market contract ID not configured. Set NEXT_PUBLIC_MARKET_CONTRACT_ID in .env.local");
+      return;
+    }
+
+    const validationError = validateWithdrawInputs(amount, marketId);
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
@@ -75,6 +104,8 @@ export function WithdrawForm() {
           <input
             id="withdraw-market-id"
             type="number"
+            min={1}
+            step={1}
             value={marketId}
             onChange={(e) => setMarketId(e.target.value)}
             placeholder="1"
@@ -91,12 +122,17 @@ export function WithdrawForm() {
           <input
             id="withdraw-amount"
             type="number"
-            step="0.01"
+            step="0.0000001"
+            min={MIN_AMOUNT}
+            max={MAX_AMOUNT}
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder="0.00"
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
           />
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Min: {MIN_AMOUNT} — Max: {MAX_AMOUNT.toLocaleString()}
+          </p>
         </div>
         {error && (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
